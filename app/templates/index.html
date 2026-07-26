@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Twitch Archivist</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen p-4 md:p-8 font-sans">
+    <div class="max-w-5xl mx-auto space-y-6">
+        
+        <!-- Header -->
+        <header class="flex justify-between items-center bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-lg">
+            <div>
+                <h1 class="text-2xl font-bold text-purple-400">📹 Twitch Stream Archivist</h1>
+                <p class="text-sm text-slate-400">Automated 720p schedule capture & remuxer</p>
+            </div>
+            <div>
+                <span class="px-3 py-1 bg-green-500/10 text-green-400 border border-green-500/20 text-xs font-mono rounded-full">
+                    System Active
+                </span>
+            </div>
+        </header>
+
+        <!-- Global Settings Section -->
+        <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-md">
+            <h2 class="text-lg font-semibold mb-4 text-slate-200">Twitch OAuth Authentication</h2>
+            <form action="/settings/oauth" method="POST" class="flex gap-4">
+                <input type="password" name="oauth_token" value="{{ oauth_token }}" 
+                       placeholder="Paste Twitch Auth Token (for ad-free Turbo/Sub streams)" 
+                       class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500">
+                <button type="submit" class="bg-purple-600 hover:bg-purple-700 text-white font-medium px-5 py-2 rounded-lg text-sm transition">
+                    Save Token
+                </button>
+            </form>
+        </section>
+
+        <!-- Register Streamer Form -->
+        <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-md">
+            <h2 class="text-lg font-semibold mb-4 text-slate-200">Add Streamer</h2>
+            <form action="/streamers/add" method="POST" class="flex gap-4">
+                <input type="text" name="username" required placeholder="Twitch Username (e.g. shroud)" 
+                       class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500">
+                <button type="submit" class="bg-green-600 hover:bg-green-700 text-white font-medium px-5 py-2 rounded-lg text-sm transition">
+                    + Add Channel
+                </button>
+            </form>
+        </section>
+
+        <!-- Streamers List -->
+        <main class="space-y-4">
+            <h2 class="text-xl font-bold text-slate-200">Monitored Streamers</h2>
+            
+            {% if not streamers %}
+            <div class="p-8 text-center bg-slate-800/50 rounded-xl border border-dashed border-slate-700 text-slate-500">
+                No streamers registered yet. Add one above to get started!
+            </div>
+            {% endif %}
+
+            {% for streamer in streamers %}
+            <div class="bg-slate-800 rounded-xl border border-slate-700 p-6 shadow-md space-y-4">
+                <div class="flex flex-wrap justify-between items-center gap-4">
+                    <div class="flex items-center gap-3">
+                        <span class="text-xl font-bold text-white">{{ streamer.username }}</span>
+                        <a href="https://twitch.tv/{{ streamer.username }}" target="_blank" class="text-slate-400 hover:text-purple-400 text-xs">
+                            ↗ Open Twitch
+                        </a>
+                        
+                        <!-- Status Badge -->
+                        {% if streamer.status == 'Recording' %}
+                            <span class="px-3 py-1 bg-red-500/20 text-red-400 border border-red-500/30 text-xs rounded-full font-bold animate-pulse">
+                                ● RECORDING 720p
+                            </span>
+                        {% else %}
+                            <span class="px-3 py-1 bg-slate-700 text-slate-400 text-xs rounded-full">
+                                Offline
+                            </span>
+                        {% endif %}
+                    </div>
+
+                    <div class="flex items-center gap-3">
+                        <!-- Record Next Toggle (FR-1.3) -->
+                        <form action="/streamers/{{ streamer.id }}/toggle-next" method="POST" class="flex items-center">
+                            <input type="hidden" name="state" value="{{ 'false' if streamer.record_next else 'true' }}">
+                            <button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-lg transition {{ 'bg-amber-500 hover:bg-amber-600 text-slate-950' if streamer.record_next else 'bg-slate-700 hover:bg-slate-600 text-slate-300' }}">
+                                {{ '✓ Record Next Live ON' if streamer.record_next else '+ Override: Record Next Live' }}
+                            </button>
+                        </form>
+
+                        <!-- Delete Streamer -->
+                        <form action="/streamers/{{ streamer.id }}/delete" method="POST" onsubmit="return confirm('Delete streamer and schedules?')">
+                            <button type="submit" class="text-red-400 hover:text-red-300 text-xs px-2 py-1">
+                                Delete
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                {% if streamer.current_title %}
+                <div class="text-xs text-slate-300 bg-slate-900/50 p-2 rounded border border-slate-700/50">
+                    <span class="text-slate-500">Current Stream Title:</span> {{ streamer.current_title }}
+                </div>
+                {% endif %}
+
+                <!-- Schedules List -->
+                <div class="border-t border-slate-700/50 pt-4 mt-2">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Configured Schedule Windows</h3>
+                    <div class="flex flex-wrap gap-2 mb-3">
+                        {% for sched in streamer.schedules %}
+                            {% set days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] %}
+                            <div class="flex items-center gap-2 bg-slate-900 px-3 py-1 rounded-md border border-slate-700 text-xs">
+                                <span class="text-purple-400 font-semibold">{{ days[sched.day_of_week] }}</span>
+                                <span class="text-slate-300">{{ sched.start_time }} - {{ sched.end_time }}</span>
+                                <form action="/schedules/{{ sched.id }}/delete" method="POST">
+                                    <button type="submit" class="text-slate-500 hover:text-red-400 font-bold ml-1">×</button>
+                                </form>
+                            </div>
+                        {% else %}
+                            <span class="text-xs text-slate-500 italic">No schedule windows set. (Only records if 'Record Next Live' is active)</span>
+                        {% endfor %}
+                    </div>
+
+                    <!-- Add Schedule Form -->
+                    <form action="/schedules/add" method="POST" class="flex flex-wrap gap-2 items-center">
+                        <input type="hidden" name="streamer_id" value="{{ streamer.id }}">
+                        
+                        <select name="day_of_week" class="bg-slate-900 text-xs border border-slate-700 rounded px-2 py-1">
+                            <option value="6">Sunday</option>
+                            <option value="0">Monday</option>
+                            <option value="1">Tuesday</option>
+                            <option value="2">Wednesday</option>
+                            <option value="3">Thursday</option>
+                            <option value="4">Friday</option>
+                            <option value="5">Saturday</option>
+                        </select>
+
+                        <span class="text-xs text-slate-400">From</span>
+                        <input type="time" name="start_time" required value="18:00" class="bg-slate-900 text-xs border border-slate-700 rounded px-2 py-1">
+                        
+                        <span class="text-xs text-slate-400">To</span>
+                        <input type="time" name="end_time" required value="20:00" class="bg-slate-900 text-xs border border-slate-700 rounded px-2 py-1">
+
+                        <button type="submit" class="bg-slate-700 hover:bg-slate-600 text-xs text-slate-200 px-3 py-1 rounded">
+                            + Add Window
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+        </main>
+    </div>
+</body>
+</html>

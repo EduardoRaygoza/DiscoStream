@@ -1,0 +1,18 @@
+version: '3.8'
+
+services:
+  disco-stream:
+    build: .
+    container_name: disco_stream
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - TZ=America/Los_Angeles                  # Set to your preferred local timezone
+      - RECORDINGS_DIR=/recordings
+      - DATABASE_DIR=/data
+    volumes:
+      # Persistent SQLite DB and runtime state
+      - ./data:/data
+      # Output destination for completed .mp4 files
+      - /home/eduardoraygoza/recordings:/recordings
