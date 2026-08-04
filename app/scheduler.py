@@ -1,3 +1,5 @@
+import os
+import re
 import threading
 import logging
 from datetime import datetime
@@ -5,7 +7,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 import streamlink
 
 from app import db
-from app.capture_engine import capture_and_package_stream
+from app.capture_engine import capture_and_package_stream, get_duration_seconds
 
 logger = logging.getLogger("ArchivistScheduler")
 scheduler = BackgroundScheduler()
@@ -28,22 +30,23 @@ def check_twitch_live_status_via_streamlink(username: str) -> dict:
     channel_url = f"https://twitch.tv/{username}"
     
     try:
-        # Resolve available streams for the channel URL
-        streams = session.streams(channel_url)
-        
-        # If streamlink returns streams (e.g. 720p, best, worst), channel is live
-        if streams:
-            # Extract metadata title if available
-            title = "Live Stream"
-            plugin = session.resolve_url(channel_url)[0]
-            if hasattr(plugin, "get_author") or hasattr(plugin, "get_title"):
-                try:
-                    title = plugin.get_title() or "Live Stream"
-                except Exception:
-                    pass
+        # Resolve the plugin so we can read metadata off the instance
+        resolved = session.resolve_url(channel_url)
+        if len(resolved) == 3:
+            plugin_name, plugin_class, resolved_url = resolved
+        else:
+            plugin_class, resolved_url = resolved
+        plugin = plugin_class(session, resolved_url)
 
+        # If streamlink returns streams (e.g. 720p, best, worst), channel is live
+        streams = plugin.streams()
+        if streams:
+            try:
+                title = plugin.get_title() or "Live Stream"
+            except Exception:
+                title = "Live Stream"
             return {"is_live": True, "title": title}
-            
+
     except streamlink.NoPluginError:
         logger.error(f"Streamlink could not find a plugin for URL: {channel_url}")
     except Exception as e:
@@ -71,7 +74,7 @@ def run_recording_worker(streamer_id: int, username: str, title: str):
     
     try:
         # Executes Streamlink + FFmpeg remuxing pipeline
-        capture_and_package_stream(username, title)
+        capture_and_package_stream(streamer_id, username, title)
     finally:
         # Reset override flag and status upon completion (FR-1.3)
         db.toggle_record_next(streamer_id, False)
@@ -116,8 +119,56 @@ def poll_streamers_job():
         else:
             db.update_streamer_status(username, "Offline", "")
 
+def backfill_recordings():
+    """Scans the recordings directory once and indexes any .mp4 files not yet in the DB."""
+    try:
+        records_root = os.getenv("RECORDINGS_DIR", "/recordings")
+        streamers = {s["username"]: s["id"] for s in db.get_all_streamers()}
+        known = {db.get_recording(r["id"])["file_path"] for r in db.get_all_recordings()}
+    except Exception as e:
+        logger.error(f"Backfill setup failed: {e}")
+        return
+
+    if not os.path.isdir(records_root):
+        return
+
+    # Regex matching the capture engine's naming scheme: YYYY-MM-DD_<title>.mp4
+    pattern = re.compile(r"^(\d{4}-\d{2}-\d{2})_(.+)\.mp4$")
+
+    for username in os.listdir(records_root):
+        streamer_id = streamers.get(username.lower())
+        if streamer_id is None:
+            continue
+
+        user_dir = os.path.join(records_root, username)
+        if not os.path.isdir(user_dir):
+            continue
+
+        for filename in sorted(os.listdir(user_dir)):
+            match = pattern.match(filename)
+            if not match:
+                continue
+
+            file_path = os.path.join(user_dir, filename)
+            if file_path in known or not os.path.isfile(file_path):
+                continue
+
+            recorded_at, title = match.group(1), match.group(2)
+            db.insert_recording(
+                streamer_id=streamer_id,
+                filename=filename,
+                file_path=file_path,
+                title=title,
+                recorded_at=recorded_at,
+                duration_seconds=get_duration_seconds(file_path),
+                file_size_bytes=os.path.getsize(file_path)
+            )
+            logger.info(f"Backfilled recording: {file_path}")
+
 def start_scheduler():
     db.init_db()
+    # Index any pre-existing recordings without blocking startup
+    threading.Thread(target=backfill_recordings, daemon=True).start()
     # Poll every 60 seconds (FR-2.1)
     scheduler.add_job(poll_streamers_job, 'interval', seconds=60, id='poll_job')
     scheduler.start()

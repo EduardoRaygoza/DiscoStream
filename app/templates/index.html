@@ -146,6 +146,60 @@
                         </button>
                     </form>
                 </div>
+
+                <!-- Recorded Streams (expandable list + download) -->
+                <div class="border-t border-slate-700/50 pt-4 mt-2"
+                     x-data="{
+                        open: false,
+                        loading: false,
+                        loaded: false,
+                        recordings: [],
+                        toggle() {
+                            this.open = !this.open;
+                            if (this.open && !this.loaded) {
+                                this.loading = true;
+                                fetch('/streamers/' + {{ streamer.id }} + '/recordings')
+                                    .then(r => r.json())
+                                    .then(data => { this.recordings = data; this.loaded = true; this.loading = false; })
+                                    .catch(() => this.loading = false);
+                            }
+                        }
+                     }">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Recorded Streams</h3>
+                        <button @click="toggle()"
+                                class="text-xs font-semibold px-3 py-1.5 rounded-lg transition bg-slate-700 hover:bg-slate-600 text-slate-200">
+                            <span x-text="open ? 'Hide' : 'Show'"></span> Recordings
+                            <span x-show="loaded && recordings.length" x-text="' (' + recordings.length + ')'"></span>
+                        </button>
+                    </div>
+
+                    <div x-show="open" x-transition class="mt-3">
+                        <div x-show="loading" class="text-xs text-slate-500 italic">Loading recordings…</div>
+
+                        <template x-for="rec in recordings" :key="rec.id">
+                            <div class="flex items-center justify-between gap-3 bg-slate-900/50 border border-slate-700/50 rounded-lg px-3 py-2 mb-2">
+                                <div class="min-w-0">
+                                    <div class="text-sm text-slate-200 truncate" x-text="rec.title"></div>
+                                    <div class="text-xs text-slate-400 mt-0.5">
+                                        <span x-text="rec.recorded_at"></span> ·
+                                        <span x-text="rec.duration_str"></span> ·
+                                        <span x-text="rec.size_str"></span>
+                                    </div>
+                                </div>
+                                <a :href="'/recordings/' + rec.id + '/download'"
+                                   download
+                                   class="shrink-0 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition">
+                                    ⬇ Download
+                                </a>
+                            </div>
+                        </template>
+
+                        <div x-show="loaded && !recordings.length" class="text-xs text-slate-500 italic">
+                            No recordings yet.
+                        </div>
+                    </div>
+                </div>
             </div>
             {% endfor %}
         </main>

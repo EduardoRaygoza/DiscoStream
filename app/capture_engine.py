@@ -1,5 +1,6 @@
 import os
 import re
+import json
 import subprocess
 import logging
 from datetime import datetime
@@ -17,7 +18,21 @@ def sanitize_filename(title: str) -> str:
     title_clean = re.sub(r'\s+', '_', title_clean).strip('_')
     return title_clean if title_clean else "Live_Stream"
 
-def capture_and_package_stream(username: str, stream_title: str):
+def get_duration_seconds(file_path: str) -> float | None:
+    """Extracts media duration in seconds via ffprobe."""
+    try:
+        result = subprocess.run(
+            ["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", file_path],
+            capture_output=True, text=True, timeout=30
+        )
+        data = json.loads(result.stdout)
+        duration = data.get("format", {}).get("duration")
+        return float(duration) if duration else None
+    except Exception as e:
+        logger.warning(f"ffprobe failed for {file_path}: {e}")
+        return None
+
+def capture_and_package_stream(streamer_id: int, username: str, stream_title: str):
     today = datetime.now().strftime("%Y-%m-%d")
     clean_title = sanitize_filename(stream_title)
     
@@ -69,6 +84,15 @@ def capture_and_package_stream(username: str, stream_title: str):
             subprocess.run(ffmpeg_cmd, check=True)
             logger.info(f"Successfully finalized: {final_mp4}")
             os.remove(temp_ts)
+            db.insert_recording(
+                streamer_id=streamer_id,
+                filename=os.path.basename(final_mp4),
+                file_path=final_mp4,
+                title=clean_title,
+                recorded_at=today,
+                duration_seconds=get_duration_seconds(final_mp4),
+                file_size_bytes=os.path.getsize(final_mp4)
+            )
         except subprocess.CalledProcessError:
             logger.error(f"FFmpeg remux failed! Raw file preserved at {temp_ts}")
     else:

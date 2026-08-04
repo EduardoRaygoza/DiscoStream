@@ -45,6 +45,22 @@ def init_db():
             value TEXT NOT NULL
         )
         """)
+
+        # Recorded streams table
+        cursor.execute("""
+        CREATE TABLE IF NOT EXISTS recordings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            streamer_id INTEGER NOT NULL,
+            filename TEXT NOT NULL,
+            file_path TEXT UNIQUE NOT NULL,
+            title TEXT NOT NULL,
+            recorded_at TEXT NOT NULL,   -- 'YYYY-MM-DD'
+            duration_seconds REAL,
+            file_size_bytes INTEGER,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (streamer_id) REFERENCES streamers (id) ON DELETE CASCADE
+        )
+        """)
         conn.commit()
 
 # --- Streamer CRUD ---
@@ -108,6 +124,40 @@ def delete_schedule(schedule_id: int):
     with get_connection() as conn:
         conn.execute("DELETE FROM schedules WHERE id = ?", (schedule_id,))
         conn.commit()
+
+# --- Recordings CRUD ---
+
+def insert_recording(streamer_id: int, filename: str, file_path: str, title: str,
+                     recorded_at: str, duration_seconds: float, file_size_bytes: int):
+    with get_connection() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO recordings "
+            "(streamer_id, filename, file_path, title, recorded_at, duration_seconds, file_size_bytes) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (streamer_id, filename, file_path, title, recorded_at, duration_seconds, file_size_bytes)
+        )
+        conn.commit()
+
+def get_recordings_for_streamer(streamer_id: int) -> List[Dict[str, Any]]:
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        rows = cursor.execute(
+            "SELECT * FROM recordings WHERE streamer_id = ? ORDER BY recorded_at DESC, id DESC",
+            (streamer_id,)
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+def get_recording(recording_id: int) -> Optional[Dict[str, Any]]:
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        row = cursor.execute("SELECT * FROM recordings WHERE id = ?", (recording_id,)).fetchone()
+        return dict(row) if row else None
+
+def get_all_recordings() -> List[Dict[str, Any]]:
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        rows = cursor.execute("SELECT * FROM recordings").fetchall()
+        return [dict(row) for row in rows]
 
 # --- Settings ---
 
