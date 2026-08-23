@@ -17,6 +17,10 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Disco Stream", lifespan=lifespan)
 templates = Jinja2Templates(directory="app/templates")
 
+@app.get("/favicon.svg", include_in_schema=False)
+async def favicon():
+    return FileResponse("app/templates/favicon.svg", media_type="image/svg+xml")
+
 @app.get("/", response_class=HTMLResponse)
 async def dashboard(request: Request):
     streamers = db.get_all_streamers()

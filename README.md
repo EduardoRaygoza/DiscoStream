@@ -1,4 +1,4 @@
-# 📹 DiscoStream — Self-Hosted Twitch Stream Archivist
+![DiscoStream Logo](./resources/header.svg)
 
 A lightweight, self-hosted tool that automatically records Twitch streams and packages them into browser-friendly `.mp4` files. Manage streamers, schedule recording windows, and trigger one-off "record next live" captures — all from a clean web dashboard.
 
@@ -11,7 +11,8 @@ A lightweight, self-hosted tool that automatically records Twitch streams and pa
 - **Automated 720p capture** — records Twitch streams via [Streamlink](https://streamlink.github.io/) with a smart quality fallback cascade (`720p → best → worst`).
 - **FFmpeg remuxing** — packages the captured transport stream into a `.mp4` with `+faststart` for instant browser playback.
 - **Scheduled recording windows** — set per-streamer day-of-week and time ranges (e.g. Mon–Fri 18:00–20:00); streams that go live inside a window are captured automatically.
-- **Recordings browser** — expand any streamer to see every recorded stream with date, stream name, duration, and file size, plus a one-click **Download** button.
+- **Recordings browser** — expand any streamer to see every recorded stream with date, stream name, duration, and file size, plus one-click **Download** and **Delete** buttons.
+- **Soft-delete with purge** — deleting a recording removes it from your library immediately, while the file is kept on disk for a 24-hour grace period before a background job permanently removes it (accidental deletes are recoverable from disk).
 - **"Record Next Live" override** — one-click flag to record the next time a channel goes live, regardless of schedule.
 - **Twitch OAuth support** — optionally store an OAuth token to record subscriber/Turbo-only streams.
 - **Live status polling** — checks every 60 seconds whether any monitored channel is live and reacts instantly.
@@ -95,6 +96,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 2. If a channel is live **and** either a schedule window matches or the "Record Next Live" flag is set, a capture thread starts.
 3. The **capture engine** records the stream to a temporary `.ts` file, then FFmpeg remuxes it (stream copy — no re-encode, no quality loss) into a `.mp4` with `+faststart`.
 4. Recordings land in `/recordings/<username>/YYYY-MM-DD_<title>.mp4` and are indexed in SQLite (duration via ffprobe) so the dashboard can list and download them on demand.
+5. A background **purge job** runs hourly, permanently removing any recording that was soft-deleted more than 24 hours ago.
 
 ### Recording file layout
 
@@ -113,9 +115,11 @@ DiscoStream/
 │   ├── main.py            # FastAPI app + routes
 │   ├── scheduler.py       # APScheduler polling + trigger logic
 │   ├── capture_engine.py  # Streamlink capture + FFmpeg remux pipeline
-│   ├── db.py              # SQLite helpers (streamers, schedules, settings)
+│   ├── db.py              # SQLite helpers (streamers, schedules, settings, recordings)
 │   └── templates/
-│       └── index.html     # Dashboard UI (Tailwind + Alpine.js)
+│       ├── index.html     # Dashboard UI (Tailwind + Alpine.js)
+│       └── favicon.svg    # Browser tab icon
+├── resources/             # Repo assets (README header image)
 ├── data/                  # SQLite database (persisted via volume)
 ├── docker-compose.yml
 ├── Dockerfile             # python:3.11-slim + FFmpeg
@@ -149,7 +153,8 @@ To record subscriber/Turbo-only streams, paste your OAuth token in the dashboard
 ## 🗺 Roadmap
 
 - [ ] Support non-Twitch platforms (YouTube, Kick) via Streamlink's plugin system
-- [ ] Recording file browser in the dashboard
+- [x] Recording file browser in the dashboard
+- [ ] Recover/restore recordings during the soft-delete grace period
 - [ ] VOD/segment cleanup and retention policies
 - [ ] Webhook/discord notifications when recordings complete
 - [ ] Per-streamer quality settings

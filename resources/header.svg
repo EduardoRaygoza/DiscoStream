@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 120" width="100%" height="100%">
+  <defs>
+    <!-- Gradiente de fondo/icono -->
+    <linearGradient id="purpleGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9146FF" />
+      <stop offset="100%" stop-color="#6441A5" />
+    </linearGradient>
+    <linearGradient id="accentGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00F5D4" />
+      <stop offset="100%" stop-color="#7B2CBF" />
+    </linearGradient>
+  </defs>
+
+  <!-- ISOTIPO: Disco Ball + Waves -->
+  <g transform="translate(20, 10)">
+    <!-- Ondas de transmisión (Streaming) -->
+    <path d="M 85,25 A 40,40 0 0,1 85,75" fill="none" stroke="#00F5D4" stroke-width="4" stroke-linecap="round" opacity="0.85" />
+    <path d="M 95,15 A 55,55 0 0,1 95,85" fill="none" stroke="#9146FF" stroke-width="4" stroke-linecap="round" opacity="0.5" />
+
+    <!-- Colgador / Hilo -->
+    <line x1="50" y1="0" x2="50" y2="15" stroke="#A0A0A0" stroke-width="2" stroke-dasharray="2 2" />
+
+    <!-- Esfera Base -->
+    <circle cx="50" cy="50" r="32" fill="url(#purpleGlow)" />
+
+    <!-- Malla de Disco Ball Minimalista (Líneas de Facetas) -->
+    <!-- Latitud -->
+    <ellipse cx="50" cy="50" rx="32" ry="12" fill="none" stroke="#FFFFFF" stroke-width="1.5" opacity="0.35" />
+    <ellipse cx="50" cy="50" rx="32" ry="24" fill="none" stroke="#FFFFFF" stroke-width="1.5" opacity="0.35" />
+    <!-- Longitud -->
+    <ellipse cx="50" cy="50" rx="12" ry="32" fill="none" stroke="#FFFFFF" stroke-width="1.5" opacity="0.35" />
+    <ellipse cx="50" cy="50" rx="22" ry="32" fill="none" stroke="#FFFFFF" stroke-width="1.5" opacity="0.35" />
+    <line x1="50" y1="18" x2="50" y2="82" stroke="#FFFFFF" stroke-width="1.5" opacity="0.4" />
+
+    <!-- Destellos / Brillo (Sparkles) -->
+    <path d="M 28,30 L 30,35 L 35,37 L 30,39 L 28,44 L 26,39 L 21,37 L 26,35 Z" fill="#00F5D4" />
+    <path d="M 68,62 L 69,65 L 72,66 L 69,67 L 68,70 L 67,67 L 64,66 L 67,65 Z" fill="#FFFFFF" opacity="0.9" />
+  </g>
+
+  <!-- TIPOGRAFÍA -->
+  <g transform="translate(135, 62)">
+    <text font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-weight="800" font-size="42" letter-spacing="-0.5">
+      <tspan fill="#FFFFFF">Disco</tspan><tspan fill="#00F5D4">Stream</tspan>
+    </text>
+    <text y="24" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-weight="500" font-size="13" fill="#A0A0B0" letter-spacing="1.5">
+      SELF-HOSTED TWITCH ARCHIVIST
+    </text>
+  </g>
+</svg>
