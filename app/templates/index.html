@@ -6,6 +6,7 @@
     <title>Twitch Archivist</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <style>[x-cloak]{display:none!important}</style>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen p-4 md:p-8 font-sans">
     <div class="max-w-5xl mx-auto space-y-6">
@@ -148,12 +149,14 @@
                 </div>
 
                 <!-- Recorded Streams (expandable list + download) -->
-                <div class="border-t border-slate-700/50 pt-4 mt-2"
-                     x-data="{
+                 <div class="border-t border-slate-700/50 pt-4 mt-2"
+                      x-data="{
                         open: false,
                         loading: false,
                         loaded: false,
                         recordings: [],
+                        confirmRec: null,
+                        deleting: false,
                         toggle() {
                             this.open = !this.open;
                             if (this.open && !this.loaded) {
@@ -163,6 +166,25 @@
                                     .then(data => { this.recordings = data; this.loaded = true; this.loading = false; })
                                     .catch(() => this.loading = false);
                             }
+                        },
+                        askDelete(rec) {
+                            this.confirmRec = rec;
+                        },
+                        closeConfirm() {
+                            this.confirmRec = null;
+                            this.deleting = false;
+                        },
+                        deleteConfirmed() {
+                            if (!this.confirmRec || this.deleting) return;
+                            this.deleting = true;
+                            const id = this.confirmRec.id;
+                            fetch('/recordings/' + id + '/delete', { method: 'POST' })
+                                .then(r => {
+                                    if (!r.ok) throw new Error('Delete failed');
+                                    this.recordings = this.recordings.filter(rec => rec.id !== id);
+                                    this.closeConfirm();
+                                })
+                                .catch(() => this.deleting = false);
                         }
                      }">
                     <div class="flex items-center justify-between">
@@ -178,7 +200,8 @@
                         <div x-show="loading" class="text-xs text-slate-500 italic">Loading recordings…</div>
 
                         <template x-for="rec in recordings" :key="rec.id">
-                            <div class="flex items-center justify-between gap-3 bg-slate-900/50 border border-slate-700/50 rounded-lg px-3 py-2 mb-2">
+                            <div x-data="{ menuOpen: false }"
+                                 class="flex items-center justify-between gap-3 bg-slate-900/50 border border-slate-700/50 rounded-lg px-3 py-2 mb-2">
                                 <div class="min-w-0">
                                     <div class="text-sm text-slate-200 truncate" x-text="rec.title"></div>
                                     <div class="text-xs text-slate-400 mt-0.5">
@@ -187,16 +210,83 @@
                                         <span x-text="rec.size_str"></span>
                                     </div>
                                 </div>
-                                <a :href="'/recordings/' + rec.id + '/download'"
-                                   download
-                                   class="shrink-0 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition">
-                                    ⬇ Download
-                                </a>
+                                <div class="shrink-0 flex items-center gap-1.5">
+                                    <a :href="'/recordings/' + rec.id + '/download'"
+                                       download
+                                       class="bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition">
+                                        ⬇ Download
+                                    </a>
+                                    <div class="relative" @click.outside="menuOpen = false">
+                                        <button type="button" @click="menuOpen = !menuOpen" aria-label="Recording options"
+                                                class="p-1.5 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4 pointer-events-none">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5ZM12 18.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z"/>
+                                            </svg>
+                                        </button>
+                                        <div x-show="menuOpen" x-cloak
+                                             class="absolute right-0 top-full mt-1 z-20 w-36 bg-slate-800 border border-slate-700 rounded-lg shadow-xl overflow-hidden">
+                                            <button type="button" @click="askDelete(rec); menuOpen = false"
+                                                    class="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-red-400 hover:bg-slate-700 hover:text-red-300 transition">
+                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"/>
+                                                </svg>
+                                                Delete
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </template>
 
                         <div x-show="loaded && !recordings.length" class="text-xs text-slate-500 italic">
                             No recordings yet.
+                        </div>
+                    </div>
+
+                    <!-- Delete Confirmation Modal -->
+                    <div x-show="confirmRec" x-cloak
+                         class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+                         @keydown.escape.window="closeConfirm()">
+                        <div class="absolute inset-0" @click="closeConfirm()"></div>
+                        <div class="relative bg-slate-800 border border-slate-700 rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
+                            <h3 class="text-lg font-semibold text-white">Delete this recording?</h3>
+                            <p class="text-sm text-slate-400">
+                                It will be removed from your library immediately and permanently deleted after 24 hours.
+                            </p>
+
+                            <div class="bg-slate-900/70 border border-slate-700/50 rounded-lg p-4 space-y-2 text-sm">
+                                <div class="flex justify-between gap-6">
+                                    <span class="text-slate-500 shrink-0">Streamer</span>
+                                    <span class="text-slate-200 truncate" x-text="confirmRec?.streamer"></span>
+                                </div>
+                                <div class="flex justify-between gap-6">
+                                    <span class="text-slate-500 shrink-0">Name</span>
+                                    <span class="text-slate-200 truncate" x-text="confirmRec?.title"></span>
+                                </div>
+                                <div class="flex justify-between gap-6">
+                                    <span class="text-slate-500 shrink-0">Date</span>
+                                    <span class="text-slate-200" x-text="confirmRec?.recorded_at"></span>
+                                </div>
+                                <div class="flex justify-between gap-6">
+                                    <span class="text-slate-500 shrink-0">Duration</span>
+                                    <span class="text-slate-200" x-text="confirmRec?.duration_str"></span>
+                                </div>
+                                <div class="flex justify-between gap-6">
+                                    <span class="text-slate-500 shrink-0">Size</span>
+                                    <span class="text-slate-200" x-text="confirmRec?.size_str"></span>
+                                </div>
+                            </div>
+
+                            <div class="flex justify-end gap-3 pt-1">
+                                <button type="button" @click="closeConfirm()"
+                                        class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm font-medium px-4 py-2 rounded-lg transition">
+                                    Cancel
+                                </button>
+                                <button type="button" @click="deleteConfirmed()" :disabled="deleting"
+                                        class="bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:hover:bg-red-600 text-white text-sm font-semibold px-4 py-2 rounded-lg transition">
+                                    <span x-text="deleting ? 'Deleting…' : 'Yes, Delete'"></span>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>

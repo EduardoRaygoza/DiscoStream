@@ -86,12 +86,15 @@ def format_size(size: int) -> str:
 
 @app.get("/streamers/{streamer_id}/recordings")
 async def streamer_recordings(streamer_id: int):
-    if not any(s["id"] == streamer_id for s in db.get_all_streamers()):
+    streamers = db.get_all_streamers()
+    if not any(s["id"] == streamer_id for s in streamers):
         raise HTTPException(status_code=404, detail="Streamer not found.")
+    username = next(s["username"] for s in streamers if s["id"] == streamer_id)
     recordings = db.get_recordings_for_streamer(streamer_id)
     return [
         {
             "id": r["id"],
+            "streamer": username,
             "title": r["title"],
             "recorded_at": r["recorded_at"],
             "duration_str": format_duration(r["duration_seconds"]),
@@ -99,6 +102,12 @@ async def streamer_recordings(streamer_id: int):
         }
         for r in recordings
     ]
+
+@app.post("/recordings/{recording_id}/delete")
+async def delete_recording(recording_id: int):
+    if not db.soft_delete_recording(recording_id):
+        raise HTTPException(status_code=404, detail="Recording not found.")
+    return {"status": "deleted", "id": recording_id}
 
 @app.get("/recordings/{recording_id}/download")
 async def download_recording(recording_id: int):

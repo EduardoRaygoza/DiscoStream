@@ -15,6 +15,9 @@ scheduler = BackgroundScheduler()
 # Active capture threads tracker
 active_captures = set()
 
+# How long a soft-deleted recording is kept before permanent removal
+PURGE_AFTER_HOURS = 24
+
 def check_twitch_live_status_via_streamlink(username: str) -> dict:
     """
     Uses Streamlink directly to check if a channel is live and retrieve metadata.
@@ -165,10 +168,36 @@ def backfill_recordings():
             )
             logger.info(f"Backfilled recording: {file_path}")
 
+def purge_deleted_recordings_job():
+    """Permanently removes recordings soft-deleted more than PURGE_AFTER_HOURS ago."""
+    try:
+        expired = db.get_expired_soft_deleted_recordings(PURGE_AFTER_HOURS)
+    except Exception as e:
+        logger.error(f"Purge query failed: {e}")
+        return
+
+    for rec in expired:
+        try:
+            if os.path.isfile(rec["file_path"]):
+                os.remove(rec["file_path"])
+        except OSError as e:
+            logger.error(f"Could not remove file {rec['file_path']}: {e}")
+            continue
+        db.hard_delete_recording(rec["id"])
+        logger.info(f"Permanently deleted recording: {rec['file_path']}")
+
 def start_scheduler():
     db.init_db()
     # Index any pre-existing recordings without blocking startup
     threading.Thread(target=backfill_recordings, daemon=True).start()
     # Poll every 60 seconds (FR-2.1)
     scheduler.add_job(poll_streamers_job, 'interval', seconds=60, id='poll_job')
+    # Purge soft-deleted recordings hourly, starting immediately
+    scheduler.add_job(
+        purge_deleted_recordings_job,
+        'interval',
+        hours=1,
+        id='purge_job',
+        next_run_time=datetime.now()
+    )
     scheduler.start()

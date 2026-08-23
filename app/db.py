@@ -1,5 +1,6 @@
 import sqlite3
 import os
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Dict, Any
 
 DB_PATH = os.path.join(os.getenv("DATABASE_DIR", "/data"), "app.db")
@@ -58,9 +59,17 @@ def init_db():
             duration_seconds REAL,
             file_size_bytes INTEGER,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            deleted_at TEXT,
             FOREIGN KEY (streamer_id) REFERENCES streamers (id) ON DELETE CASCADE
         )
         """)
+
+        # Migration: add soft-delete column to databases created before it existed
+        cursor.execute("PRAGMA table_info(recordings)")
+        existing_columns = {row[1] for row in cursor.fetchall()}
+        if "deleted_at" not in existing_columns:
+            cursor.execute("ALTER TABLE recordings ADD COLUMN deleted_at TEXT")
+
         conn.commit()
 
 # --- Streamer CRUD ---
@@ -142,10 +151,39 @@ def get_recordings_for_streamer(streamer_id: int) -> List[Dict[str, Any]]:
     with get_connection() as conn:
         cursor = conn.cursor()
         rows = cursor.execute(
-            "SELECT * FROM recordings WHERE streamer_id = ? ORDER BY recorded_at DESC, id DESC",
+            "SELECT * FROM recordings WHERE streamer_id = ? AND deleted_at IS NULL "
+            "ORDER BY recorded_at DESC, id DESC",
             (streamer_id,)
         ).fetchall()
         return [dict(row) for row in rows]
+
+def soft_delete_recording(recording_id: int) -> bool:
+    """Marks a recording as deleted without removing its file. Returns True if the row was updated."""
+    deleted_at = datetime.now(timezone.utc).isoformat()
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE recordings SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
+            (deleted_at, recording_id)
+        )
+        conn.commit()
+        return cursor.rowcount > 0
+
+def get_expired_soft_deleted_recordings(retention_hours: int = 24) -> List[Dict[str, Any]]:
+    """Returns recordings whose soft-delete grace period has elapsed."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=retention_hours)).isoformat()
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        rows = cursor.execute(
+            "SELECT * FROM recordings WHERE deleted_at IS NOT NULL AND deleted_at <= ?",
+            (cutoff,)
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+def hard_delete_recording(recording_id: int):
+    with get_connection() as conn:
+        conn.execute("DELETE FROM recordings WHERE id = ?", (recording_id,))
+        conn.commit()
 
 def get_recording(recording_id: int) -> Optional[Dict[str, Any]]:
     with get_connection() as conn:
