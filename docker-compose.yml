@@ -2,6 +2,8 @@ services:
   disco-stream:
     build: .
     container_name: disco_stream
+    init: true
+    shm_size: 256m
     restart: unless-stopped
     ports:
       - "8000:8000"

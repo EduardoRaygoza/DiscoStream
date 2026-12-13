@@ -25,6 +25,9 @@ A lightweight, self-hosted tool that automatically records Twitch streams and pa
 ### Prerequisites
 
 - Docker and Docker Compose
+- The image includes headless Chromium for Twitch client-integrity checks. The build verifies that Streamlink can launch it without contacting Twitch.
+
+The default Docker setup runs Chromium under a dedicated unprivileged account with its internal sandbox disabled (`--no-sandbox`) because Docker restricts namespace creation. Keep the container isolated and use this browser only for Streamlink. The app retains its existing permissions on the database and recordings.
 - [FFmpeg](https://ffmpeg.org/) is installed **inside the container automatically** — nothing to install on the host.
 
 ### 1. Clone and configure
@@ -55,6 +58,8 @@ docker compose up -d --build
 ```
 
 Open [http://localhost:8000](http://localhost:8000), add a few streamers, and start archiving.
+
+To repeat the offline browser check in a running container, run `docker compose exec disco-stream python /app/check_browser.py`. A successful check prints the headless Chromium user agent. Twitch can still reject a playback request independently of browser startup.
 
 ## 🛠 Manual Setup (without Docker)
 
